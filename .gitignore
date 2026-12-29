@@ -1,0 +1,27 @@
+# IDE & OS
+*.iml
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Gradle & Build outputs
+.gradle/
+.kotlin/
+build/
+**/build/
+captures/
+.externalNativeBuild/
+.cxx/
+release_apks/
+*.apk
+*.aab
+
+# Local config & secrets (NEVER commit)
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.creds.txt
+credentials/
+*.log
