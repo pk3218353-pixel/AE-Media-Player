@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +47,7 @@ fun AeMiniPlayerBar(
     onOpenPlayer: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
+    onStop: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val item = state.currentItem ?: return
@@ -131,7 +133,15 @@ fun AeMiniPlayerBar(
                         Icons.Rounded.SkipNext,
                         contentDescription = "Next",
                         tint = AeColors.TextPrimary,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                IconButton(onClick = onStop, modifier = Modifier.aeTvFocusable(CircleShape)) {
+                    Icon(
+                        Icons.Rounded.Stop,
+                        contentDescription = "Stop",
+                        tint = AeColors.AccentRose,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }

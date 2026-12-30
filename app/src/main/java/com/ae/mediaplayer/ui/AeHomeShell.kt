@@ -32,13 +32,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Piano
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -116,7 +119,13 @@ fun AeHomeShell(
     viewModel: LibraryViewModel,
     djMixerViewModel: DjMixerViewModel,
     onOpenPlayer: () -> Unit,
-    onOpenPermissionRequest: () -> Unit
+    onOpenPermissionRequest: () -> Unit,
+    onRequestToggleMic: (Boolean) -> Unit,
+    onRequestStartRecording: () -> Unit,
+    onShareExportedTrack: () -> Unit,
+    onOpenGenerator: () -> Unit,
+    onOpenInstruments: () -> Unit,
+    onOpenExtractor: () -> Unit
 ) {
     val isExpandedLayout = windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact
     var currentTab by remember { mutableStateOf(AeTab.HOME) }
@@ -201,19 +210,21 @@ fun AeHomeShell(
                 }
 
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    AeTopHeader(
-                        title = selectedFolderPath?.let { p -> folders.firstOrNull { it.path == p }?.name }
-                            ?: if (showFoldersView) "Folders" else "AE Media Player",
-                        subtitle = if (isScanning) "Scanning library..." else "${videos.size} videos • ${audio.size} tracks",
-                        isScanning = isScanning,
-                        onBackFolder = when {
-                            selectedFolderPath != null -> ({ selectedFolderPath = null })
-                            showFoldersView -> ({ showFoldersView = false })
-                            else -> null
-                        },
-                        onRefresh = { onOpenPermissionRequest() },
-                        onOpenStream = { showStreamDialog = true }
-                    )
+                    if (currentTab != AeTab.MIXER) {
+                        AeTopHeader(
+                            title = selectedFolderPath?.let { p -> folders.firstOrNull { it.path == p }?.name }
+                                ?: if (showFoldersView) "Folders" else "AE Media Player",
+                            subtitle = if (isScanning) "Scanning library..." else "${videos.size} videos • ${audio.size} tracks",
+                            isScanning = isScanning,
+                            onBackFolder = when {
+                                selectedFolderPath != null -> ({ selectedFolderPath = null })
+                                showFoldersView -> ({ showFoldersView = false })
+                                else -> null
+                            },
+                            onRefresh = { onOpenPermissionRequest() },
+                            onOpenStream = { showStreamDialog = true }
+                        )
+                    }
                     Box(Modifier.weight(1f)) {
                         AeTabContent(
                             currentTab = currentTab,
@@ -237,6 +248,12 @@ fun AeHomeShell(
                                 pendingDeckForPicker = deckId
                                 deckFilePicker.launch(arrayOf("audio/*", "video/*"))
                             },
+                            onRequestToggleMic = onRequestToggleMic,
+                            onRequestStartRecording = onRequestStartRecording,
+                            onShareExportedTrack = onShareExportedTrack,
+                            onOpenGenerator = onOpenGenerator,
+                            onOpenInstruments = onOpenInstruments,
+                            onOpenExtractor = onOpenExtractor,
                             onOpenFilePicker = { filePicker.launch(arrayOf("audio/*", "video/*")) },
                             onOpenStreamDialog = { showStreamDialog = true },
                             onOpenPlayer = onOpenPlayer
@@ -248,6 +265,7 @@ fun AeHomeShell(
                             onOpenPlayer = onOpenPlayer,
                             onTogglePlayPause = viewModel::togglePlayPause,
                             onNext = viewModel::skipNext,
+                            onStop = viewModel::stopPlayback,
                             modifier = Modifier
                                 .padding(horizontal = 16.dp, vertical = 10.dp)
                                 .navigationBarsPadding()
@@ -258,19 +276,21 @@ fun AeHomeShell(
         } else {
             // Phone layout with Bottom NavigationBar
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                AeTopHeader(
-                    title = selectedFolderPath?.let { p -> folders.firstOrNull { it.path == p }?.name }
-                        ?: if (showFoldersView) "Folders" else "AE Media Player",
-                    subtitle = if (isScanning) "Scanning library..." else "${videos.size} videos • ${audio.size} tracks",
-                    isScanning = isScanning,
-                    onBackFolder = when {
-                        selectedFolderPath != null -> ({ selectedFolderPath = null })
-                        showFoldersView -> ({ showFoldersView = false })
-                        else -> null
-                    },
-                    onRefresh = { onOpenPermissionRequest() },
-                    onOpenStream = { showStreamDialog = true }
-                )
+                if (currentTab != AeTab.MIXER) {
+                    AeTopHeader(
+                        title = selectedFolderPath?.let { p -> folders.firstOrNull { it.path == p }?.name }
+                            ?: if (showFoldersView) "Folders" else "AE Media Player",
+                        subtitle = if (isScanning) "Scanning library..." else "${videos.size} videos • ${audio.size} tracks",
+                        isScanning = isScanning,
+                        onBackFolder = when {
+                            selectedFolderPath != null -> ({ selectedFolderPath = null })
+                            showFoldersView -> ({ showFoldersView = false })
+                            else -> null
+                        },
+                        onRefresh = { onOpenPermissionRequest() },
+                        onOpenStream = { showStreamDialog = true }
+                    )
+                }
                 Box(Modifier.weight(1f)) {
                     AeTabContent(
                         currentTab = currentTab,
@@ -294,6 +314,12 @@ fun AeHomeShell(
                             pendingDeckForPicker = deckId
                             deckFilePicker.launch(arrayOf("audio/*", "video/*"))
                         },
+                        onRequestToggleMic = onRequestToggleMic,
+                        onRequestStartRecording = onRequestStartRecording,
+                        onShareExportedTrack = onShareExportedTrack,
+                        onOpenGenerator = onOpenGenerator,
+                        onOpenInstruments = onOpenInstruments,
+                        onOpenExtractor = onOpenExtractor,
                         onOpenFilePicker = { filePicker.launch(arrayOf("audio/*", "video/*")) },
                         onOpenStreamDialog = { showStreamDialog = true },
                         onOpenPlayer = onOpenPlayer
@@ -305,6 +331,7 @@ fun AeHomeShell(
                         onOpenPlayer = onOpenPlayer,
                         onTogglePlayPause = viewModel::togglePlayPause,
                         onNext = viewModel::skipNext,
+                        onStop = viewModel::stopPlayback,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     )
                 }
@@ -413,6 +440,12 @@ private fun AeTabContent(
     onOpenMixer: () -> Unit,
     onOpenNewPlaylist: () -> Unit,
     onPickDeckFile: (DeckId) -> Unit,
+    onRequestToggleMic: (Boolean) -> Unit,
+    onRequestStartRecording: () -> Unit,
+    onShareExportedTrack: () -> Unit,
+    onOpenGenerator: () -> Unit,
+    onOpenInstruments: () -> Unit,
+    onOpenExtractor: () -> Unit,
     onOpenFilePicker: () -> Unit,
     onOpenStreamDialog: () -> Unit,
     onOpenPlayer: () -> Unit
@@ -446,7 +479,11 @@ private fun AeTabContent(
             onOpenStreamDialog = onOpenStreamDialog,
             onOpenFolders = onOpenFolders,
             onOpenMixer = onOpenMixer,
+            onOpenGenerator = onOpenGenerator,
+            onOpenInstruments = onOpenInstruments,
+            onOpenExtractor = onOpenExtractor,
             onOpenNewPlaylist = onOpenNewPlaylist,
+            onClearRecent = viewModel::clearRecentHistory,
             onPlayHistory = {
                 viewModel.playHistoryItem(it)
                 onOpenPlayer()
@@ -472,7 +509,11 @@ private fun AeTabContent(
             viewModel = djMixerViewModel,
             availableMedia = videos + audio,
             isExpanded = isExpanded,
-            onPickExternalFileForDeck = onPickDeckFile
+            onPickExternalFileForDeck = onPickDeckFile,
+            onRequestToggleMic = onRequestToggleMic,
+            onRequestStartRecording = onRequestStartRecording,
+            onShareExportedTrack = onShareExportedTrack,
+            onOpenGenerator = onOpenGenerator
         )
         AeTab.SETTINGS -> SettingsTabScreen(
             prefs = prefs,
@@ -494,7 +535,11 @@ private fun HomeTabScreen(
     onOpenStreamDialog: () -> Unit,
     onOpenFolders: () -> Unit,
     onOpenMixer: () -> Unit,
+    onOpenGenerator: () -> Unit,
+    onOpenInstruments: () -> Unit,
+    onOpenExtractor: () -> Unit,
     onOpenNewPlaylist: () -> Unit,
+    onClearRecent: () -> Unit,
     onPlayHistory: (PlaybackHistoryEntity) -> Unit
 ) {
     LazyColumn(
@@ -538,8 +583,8 @@ private fun HomeTabScreen(
                     Column {
                         Icon(Icons.Rounded.Tune, contentDescription = null, tint = AeColors.AccentEmerald, modifier = Modifier.size(26.dp))
                         Spacer(Modifier.height(8.dp))
-                        Text("4-Deck DJ Mixer", color = AeColors.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Mix up to 4 A/V", color = AeColors.TextSecondary, fontSize = 11.sp)
+                        Text("4-Deck DJ Studio", color = AeColors.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("2/4 audio • FX • Mic • Rec", color = AeColors.TextSecondary, fontSize = 11.sp)
                     }
                 }
                 AeGlassCard(
@@ -551,6 +596,55 @@ private fun HomeTabScreen(
                         Spacer(Modifier.height(8.dp))
                         Text("Folders", color = AeColors.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         Text("$folderCount media folders", color = AeColors.TextSecondary, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AeGlassCard(
+                    modifier = Modifier.weight(1f),
+                    backgroundColor = Color(0x662B1A12),
+                    borderColor = Color(0x99EA580C),
+                    onClick = onOpenGenerator
+                ) {
+                    Column {
+                        Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = Color(0xFFEA580C), modifier = Modifier.size(26.dp))
+                        Spacer(Modifier.height(6.dp))
+                        Text("Dubstep Gen", color = AeColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("13 engines • beats & bass", color = AeColors.TextSecondary, fontSize = 11.sp)
+                    }
+                }
+                AeGlassCard(
+                    modifier = Modifier.weight(1f),
+                    backgroundColor = Color(0x6613262C),
+                    borderColor = Color(0x9914B8A6),
+                    onClick = onOpenInstruments
+                ) {
+                    Column {
+                        Icon(Icons.Rounded.Piano, contentDescription = null, tint = Color(0xFF14B8A6), modifier = Modifier.size(26.dp))
+                        Spacer(Modifier.height(6.dp))
+                        Text("Piano", color = AeColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Grand, Bright, String & Felt", color = AeColors.TextSecondary, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+
+        item {
+            AeGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                backgroundColor = Color(0x6616223B),
+                borderColor = Color(0x8838BDF8),
+                onClick = onOpenExtractor
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.ContentCut, contentDescription = null, tint = AeColors.AccentCyan, modifier = Modifier.size(26.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Audio Extractor", color = AeColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Video → M4A (lossless) or WAV • Trim Start → End • Export & DJ", color = AeColors.TextSecondary, fontSize = 11.sp)
                     }
                 }
             }
@@ -608,7 +702,18 @@ private fun HomeTabScreen(
         }
 
         item {
-            Text("Recent Playback", color = AeColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Recent Playback", color = AeColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                if (recent.isNotEmpty()) {
+                    TextButton(onClick = onClearRecent) {
+                        Text("Clear", color = AeColors.AccentRose, fontSize = 12.sp)
+                    }
+                }
+            }
         }
         if (recent.isEmpty()) {
             item {
@@ -918,7 +1023,7 @@ private fun SettingsTabScreen(
         item {
             AeGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column {
-                    Text("AE Media Player v2.0.0", color = AeColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("AE Media Player v3.8.1", color = AeColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "100% open-source stack: AndroidX Media3 (ExoPlayer, HLS, DASH, MediaSession), Jetpack Compose, Material 3, Room, DataStore, Hilt, Coil.",

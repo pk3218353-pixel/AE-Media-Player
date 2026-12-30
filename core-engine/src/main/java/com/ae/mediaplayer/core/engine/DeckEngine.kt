@@ -26,6 +26,7 @@ import com.ae.mediaplayer.core.engine.model.DeckState
 import com.ae.mediaplayer.core.engine.model.EqualizerState
 import com.ae.mediaplayer.core.engine.model.MasterMixerState
 import com.ae.mediaplayer.core.engine.model.TrackOption
+import com.ae.mediaplayer.core.engine.model.TransitionState
 import com.ae.mediaplayer.core.library.db.PlaybackHistoryDao
 import com.ae.mediaplayer.core.library.db.PlaybackHistoryEntity
 import com.ae.mediaplayer.core.library.model.AeMediaItem
@@ -73,6 +74,7 @@ class DeckEngine @Inject constructor(
 
     private var tickerJob: Job? = null
     private var sleepTimerJob: Job? = null
+    private var transitionJob: Job? = null
     private var lastSavedPositionMs: Long = -1L
 
     val equalizerState: StateFlow<EqualizerState> = equalizerController.state
@@ -325,6 +327,29 @@ class DeckEngine @Inject constructor(
 
     fun pause(deckId: DeckId = DeckId.DECK_1) = getOrCreatePlayer(deckId).pause()
 
+    /**
+     * Completely stops playback on [deckId], clears its queue/notification session,
+     * and cancels any active transition or sleep timer (for primary deck).
+     */
+    fun stopAndClear(deckId: DeckId = DeckId.DECK_1) {
+        if (deckId == DeckId.DECK_1) {
+            persistCurrentPosition()
+            sleepTimerJob?.cancel()
+            transitionJob?.cancel()
+            _masterState.update { it.copy(transition = TransitionState()) }
+        }
+        players[deckId]?.let { player ->
+            player.playWhenReady = false
+            player.stop()
+            player.clearMediaItems()
+        }
+        deckQueues.remove(deckId)
+        deckExternalSubs.remove(deckId)
+        getOrCreateStateFlow(deckId).update {
+            DeckState(deckId = deckId, crossfaderSide = it.crossfaderSide)
+        }
+    }
+
     fun playAllLoadedDecks() {
         players.forEach { (deckId, player) ->
             if (getOrCreateStateFlow(deckId).value.currentItem != null) {
@@ -408,6 +433,223 @@ class DeckEngine @Inject constructor(
         applyAllGains()
     }
 
+    /**
+     * Plays the deck while muted (Cue / silent preview mode) so you can align & prepare it
+     * before transitioning into the live mix.
+     */
+    fun playCueMuted(deckId: DeckId) {
+        val player = getOrCreatePlayer(deckId)
+        if (getOrCreateStateFlow(deckId).value.currentItem == null) return
+        getOrCreateStateFlow(deckId).update { it.copy(isMuted = true) }
+        applyEffectiveGain(deckId)
+        if (!player.isPlaying) {
+            player.play()
+        }
+    }
+
+    /**
+     * Smoothly transitions FROM wherever the mix currently is directly TO [targetDeckId]
+     * over [durationSec] (0 = instant cut, 10/20/30s = smooth overlap fade).
+     * - Auto-starts & unmutes [targetDeckId] so it plays smoothly right at transition start.
+     * - Fades all other active decks down to 0% and pauses them when the fade finishes.
+     * - Resets crossfader smoothly to neutral (0f) so the target deck always reaches full gain.
+     */
+    fun transitionToDeck(
+        targetDeckId: DeckId,
+        durationSec: Int = _masterState.value.transitionDurationSec
+    ) {
+        transitionJob?.cancel()
+        val safeSec = durationSec.coerceIn(0, 30)
+        val targetFlow = getOrCreateStateFlow(targetDeckId)
+        val targetPlayer = getOrCreatePlayer(targetDeckId)
+
+        // Snapshot starting transition gains for all 4 decks
+        val startGains = DeckId.entries.associateWith { id ->
+            val st = getOrCreateStateFlow(id).value
+            when {
+                id == targetDeckId && !st.isPlaying -> 0f
+                st.isMuted -> 0f
+                else -> st.transitionGain
+            }
+        }
+        val startCrossfader = _masterState.value.crossfader
+
+        // Ensure target deck is unmuted, playing, and ready to fade in
+        targetFlow.update { it.copy(isMuted = false, transitionGain = startGains[targetDeckId] ?: 0f) }
+        if (targetFlow.value.currentItem != null && !targetPlayer.isPlaying) {
+            targetPlayer.play()
+        }
+
+        if (safeSec == 0) {
+            DeckId.entries.forEach { id ->
+                val isTarget = (id == targetDeckId)
+                getOrCreateStateFlow(id).update {
+                    it.copy(
+                        transitionGain = if (isTarget) 1f else 0f,
+                        isMuted = if (isTarget) false else it.isMuted
+                    )
+                }
+                if (!isTarget && players[id]?.isPlaying == true) {
+                    players[id]?.pause()
+                }
+            }
+            _masterState.update {
+                it.copy(
+                    crossfader = 0f,
+                    activeFocusDeck = targetDeckId,
+                    transition = TransitionState()
+                )
+            }
+            applyAllGains()
+            return
+        }
+
+        val label = "→ ${targetDeckId.label}"
+        val totalMs = safeSec * 1000L
+        val stepMs = 40L
+        val startTime = System.currentTimeMillis()
+        _masterState.update {
+            it.copy(
+                activeFocusDeck = targetDeckId,
+                transition = TransitionState(
+                    isActive = true,
+                    targetDeckId = targetDeckId,
+                    directionLabel = label,
+                    durationSec = safeSec,
+                    progress = 0f
+                )
+            )
+        }
+
+        transitionJob = scope.launch {
+            while (isActive) {
+                val elapsed = System.currentTimeMillis() - startTime
+                val fraction = (elapsed.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+
+                DeckId.entries.forEach { id ->
+                    val startG = startGains[id] ?: if (id == targetDeckId) 0f else 1f
+                    val endG = if (id == targetDeckId) 1f else 0f
+                    val curG = MixerMath.transitionDeckGain(startG, endG, fraction)
+                    getOrCreateStateFlow(id).update { it.copy(transitionGain = curG) }
+                }
+
+                val cf = MixerMath.smoothTransitionCrossfader(startCrossfader, 0f, fraction)
+                _masterState.update {
+                    it.copy(
+                        crossfader = cf,
+                        transition = TransitionState(
+                            isActive = fraction < 1f,
+                            targetDeckId = targetDeckId,
+                            directionLabel = label,
+                            durationSec = safeSec,
+                            progress = fraction
+                        )
+                    )
+                }
+                applyAllGains()
+                if (fraction >= 1f) break
+                delay(stepMs)
+            }
+
+            // Pause outgoing decks cleanly after full overlap fade finishes
+            DeckId.entries.forEach { id ->
+                if (id != targetDeckId && players[id]?.isPlaying == true) {
+                    players[id]?.pause()
+                }
+            }
+            _masterState.update {
+                it.copy(
+                    crossfader = 0f,
+                    activeFocusDeck = targetDeckId,
+                    transition = TransitionState()
+                )
+            }
+            applyAllGains()
+        }
+    }
+
+    fun setTransitionDurationSec(seconds: Int) {
+        val clamped = seconds.coerceIn(0, 30)
+        _masterState.update { it.copy(transitionDurationSec = clamped) }
+    }
+
+    fun setTalkoverDucking(ducked: Boolean) {
+        _masterState.update { it.copy(talkoverDucked = ducked) }
+        applyAllGains()
+    }
+
+    fun cancelTransition() {
+        transitionJob?.cancel()
+        transitionJob = null
+        _masterState.update { it.copy(transition = TransitionState()) }
+    }
+
+    /**
+     * Smooth equal-power crossfade transition with configurable overlap (1..30 seconds).
+     * Starts incoming decks immediately so both sides overlap seamlessly, then pauses outgoing decks at 100%.
+     */
+    fun transitionBetweenSides(toRight: Boolean, durationSec: Int = _masterState.value.transitionDurationSec) {
+        transitionJob?.cancel()
+        val safeSec = durationSec.coerceIn(1, 30)
+        val startPos = _masterState.value.crossfader
+        val targetPos = if (toRight) 1f else -1f
+        val targetSide = if (toRight) CrossfaderSide.RIGHT else CrossfaderSide.LEFT
+        val outgoingSide = if (toRight) CrossfaderSide.LEFT else CrossfaderSide.RIGHT
+        val label = if (toRight) "A → B" else "B → A"
+
+        // Ensure incoming loaded decks start playing right at transition start for true overlap
+        players.forEach { (deckId, player) ->
+            val st = getOrCreateStateFlow(deckId).value
+            if (st.currentItem != null && st.crossfaderSide == targetSide && !player.isPlaying) {
+                player.play()
+            }
+        }
+
+        val totalMs = safeSec * 1000L
+        val stepMs = 40L
+        val startTime = System.currentTimeMillis()
+        _masterState.update {
+            it.copy(
+                transition = TransitionState(
+                    isActive = true,
+                    directionLabel = label,
+                    durationSec = safeSec,
+                    progress = 0f
+                )
+            )
+        }
+
+        transitionJob = scope.launch {
+            while (isActive) {
+                val elapsed = System.currentTimeMillis() - startTime
+                val fraction = (elapsed.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+                val cf = MixerMath.smoothTransitionCrossfader(startPos, targetPos, fraction)
+                _masterState.update {
+                    it.copy(
+                        crossfader = cf,
+                        transition = TransitionState(
+                            isActive = fraction < 1f,
+                            directionLabel = label,
+                            durationSec = safeSec,
+                            progress = fraction
+                        )
+                    )
+                }
+                applyAllGains()
+                if (fraction >= 1f) break
+                delay(stepMs)
+            }
+            // Pause outgoing decks cleanly after full overlap fade completes
+            players.forEach { (deckId, player) ->
+                val st = getOrCreateStateFlow(deckId).value
+                if (st.crossfaderSide == outgoingSide && player.isPlaying) {
+                    player.pause()
+                }
+            }
+            _masterState.update { it.copy(transition = TransitionState()) }
+        }
+    }
+
     fun setMasterVolume(volume: Float) {
         val clamped = volume.coerceIn(0f, 1f)
         _masterState.update { it.copy(masterVolume = clamped, masterMuted = clamped == 0f) }
@@ -427,13 +669,16 @@ class DeckEngine @Inject constructor(
         val master = _masterState.value
         val stateFlow = getOrCreateStateFlow(deckId)
         val deck = stateFlow.value
+        val duckMult = if (master.talkoverDucked) 0.35f else 1.0f
         val eff = MixerMath.effectiveVolume(
             deckVolume = deck.volume,
             deckMuted = deck.isMuted,
             crossfader = master.crossfader,
             side = deck.crossfaderSide,
             masterVolume = master.masterVolume,
-            masterMuted = master.masterMuted
+            masterMuted = master.masterMuted,
+            duckMultiplier = duckMult,
+            transitionGain = deck.transitionGain
         )
         players[deckId]?.volume = eff
         stateFlow.update { it.copy(effectiveVolume = eff) }
@@ -734,6 +979,7 @@ class DeckEngine @Inject constructor(
         persistCurrentPosition()
         tickerJob?.cancel()
         sleepTimerJob?.cancel()
+        transitionJob?.cancel()
         equalizerController.release()
         players.values.forEach { it.release() }
         players.clear()

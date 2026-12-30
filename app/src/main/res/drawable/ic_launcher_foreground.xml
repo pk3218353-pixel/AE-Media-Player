@@ -1,18 +1,65 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Outer DJ vinyl groove ring -->
     <path
-        android:fillColor="#0E1525"
-        android:pathData="M0,0h108v108h-108z" />
+        android:fillColor="#00000000"
+        android:pathData="M54,23 A31,31 0 1,0 54,85 A31,31 0 1,0 54,23 Z"
+        android:strokeWidth="2.4">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="84"
+                android:endY="84"
+                android:startX="24"
+                android:startY="24"
+                android:type="linear">
+                <item android:color="#FF38BDF8" android:offset="0" />
+                <item android:color="#FF818CF8" android:offset="0.55" />
+                <item android:color="#FFEA580C" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle inner glass disc -->
     <path
-        android:fillColor="#1E2B45"
-        android:pathData="M54,14A40,40 0,1 0,54 94A40,40 0,1 0,54 14z" />
+        android:fillColor="#CC0D182E"
+        android:pathData="M54,28 A26,26 0 1,0 54,80 A26,26 0 1,0 54,28 Z" />
+
+    <!-- Left soundwave / EQ bars -->
     <path
-        android:fillColor="#38BDF8"
-        android:pathData="M42,33L74,54L42,75Z" />
+        android:fillColor="#FF38BDF8"
+        android:pathData="M36,48 C36,46.9 36.9,46 38,46 C39.1,46 40,46.9 40,48 L40,60 C40,61.1 39.1,62 38,62 C36.9,62 36,61.1 36,60 Z" />
     <path
-        android:fillColor="#818CF8"
-        android:pathData="M42,33L58,54L42,75Z" />
+        android:fillColor="#FF60A5FA"
+        android:pathData="M42,42 C42,40.9 42.9,40 44,40 C45.1,40 46,40.9 46,42 L46,66 C46,67.1 45.1,68 44,68 C42.9,68 42,67.1 42,66 Z" />
+
+    <!-- Right accent bar (orange DJ spark) -->
+    <path
+        android:fillColor="#FFFB923C"
+        android:pathData="M68,47 C68,45.9 68.9,45 70,45 C71.1,45 72,45.9 72,47 L72,61 C72,62.1 71.1,63 70,63 C68.9,63 68,62.1 68,61 Z" />
+
+    <!-- Central Play Prism (smooth rounded feel) -->
+    <path android:pathData="M49,39.5 C49,37.8 50.9,36.8 52.3,37.7 L71.2,52.2 C72.4,53.1 72.4,54.9 71.2,55.8 L52.3,70.3 C50.9,71.2 49,70.2 49,68.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="72"
+                android:endY="68"
+                android:startX="49"
+                android:startY="38"
+                android:type="linear">
+                <item android:color="#FF38BDF8" android:offset="0" />
+                <item android:color="#FF6366F1" android:offset="0.58" />
+                <item android:color="#FFEA580C" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Crisp white highlight bevel on left edge of play prism -->
+    <path
+        android:fillColor="#44FFFFFF"
+        android:pathData="M51,42 L51,66 L61,54 Z" />
 </vector>

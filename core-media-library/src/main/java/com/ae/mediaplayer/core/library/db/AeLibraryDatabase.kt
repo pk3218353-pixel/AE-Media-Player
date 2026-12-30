@@ -49,7 +49,7 @@ data class PlaylistItemEntity(
 
 @Dao
 interface PlaybackHistoryDao {
-    @Query("SELECT * FROM playback_history ORDER BY lastPlayedAt DESC LIMIT :limit")
+    @Query("SELECT * FROM playback_history WHERE lastPlayedAt > 0 ORDER BY lastPlayedAt DESC LIMIT :limit")
     fun observeRecent(limit: Int = 30): Flow<List<PlaybackHistoryEntity>>
 
     @Query("SELECT * FROM playback_history WHERE isFavorite = 1 ORDER BY lastPlayedAt DESC")
@@ -69,6 +69,15 @@ interface PlaybackHistoryDao {
 
     @Query("DELETE FROM playback_history WHERE uriString = :uri")
     suspend fun delete(uri: String)
+
+    @Query("UPDATE playback_history SET lastPlayedAt = 0 WHERE isFavorite = 1")
+    suspend fun hideFavoritesFromRecent()
+
+    @Query("DELETE FROM playback_history WHERE isFavorite = 0")
+    suspend fun clearNonFavorites()
+
+    @Query("DELETE FROM playback_history")
+    suspend fun clearAll()
 }
 
 @Dao

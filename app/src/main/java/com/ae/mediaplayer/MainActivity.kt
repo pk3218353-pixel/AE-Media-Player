@@ -12,10 +12,13 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.drawable.Icon
+import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,6 +39,12 @@ import com.ae.mediaplayer.core.library.model.HomeBackgroundBehavior
 import com.ae.mediaplayer.core.ui.theme.AeMediaPlayerTheme
 import com.ae.mediaplayer.feature.player.AePlayerScreen
 import com.ae.mediaplayer.feature.player.PlayerViewModel
+import com.ae.mediaplayer.feature.player.extractor.AudioExtractorScreen
+import com.ae.mediaplayer.feature.player.extractor.AudioExtractorViewModel
+import com.ae.mediaplayer.feature.player.generator.DubstepGeneratorScreen
+import com.ae.mediaplayer.feature.player.generator.DubstepGeneratorViewModel
+import com.ae.mediaplayer.feature.player.instruments.InstrumentsScreen
+import com.ae.mediaplayer.feature.player.instruments.InstrumentsViewModel
 import com.ae.mediaplayer.feature.player.mixer.DjMixerViewModel
 import com.ae.mediaplayer.ui.AeHomeShell
 import com.google.common.util.concurrent.ListenableFuture
@@ -52,10 +61,17 @@ class MainActivity : ComponentActivity() {
     private val libraryViewModel: LibraryViewModel by viewModels()
     private val playerViewModel: PlayerViewModel by viewModels()
     private val djMixerViewModel: DjMixerViewModel by viewModels()
+    private val dubstepGeneratorViewModel: DubstepGeneratorViewModel by viewModels()
+    private val instrumentsViewModel: InstrumentsViewModel by viewModels()
+    private val audioExtractorViewModel: AudioExtractorViewModel by viewModels()
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var showFullPlayer by mutableStateOf(false)
+    private var showDubstepGenerator by mutableStateOf(false)
+    private var showInstruments by mutableStateOf(false)
+    private var showAudioExtractor by mutableStateOf(false)
     private var isInPipMode by mutableStateOf(false)
+    private var lastBackPressedMs: Long = 0L
 
     private val pipReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -74,6 +90,23 @@ class MainActivity : ComponentActivity() {
         libraryViewModel.refreshLibrary()
     }
 
+    private val micPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) djMixerViewModel.setMicEnabled(true)
+    }
+
+    private val mediaProjectionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK && result.data != null) {
+            djMixerViewModel.startRecording(result.resultCode, result.data)
+        } else {
+            // Fallback gracefully to Mic-only recording if capture dialog is declined
+            djMixerViewModel.startRecording(null, null)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -85,22 +118,72 @@ class MainActivity : ComponentActivity() {
         setContent {
             val windowSizeClass = calculateWindowSizeClass(this)
             val deckState by libraryViewModel.deckState.collectAsState()
+            val videos by libraryViewModel.videos.collectAsState()
 
             AeMediaPlayerTheme {
-                if (showFullPlayer && deckState.currentItem != null) {
+                if (showAudioExtractor) {
+                    AudioExtractorScreen(
+                        viewModel = audioExtractorViewModel,
+                        deviceVideos = videos,
+                        onBack = { showAudioExtractor = false },
+                        onPlayExtracted = {
+                            showAudioExtractor = false
+                            showFullPlayer = true
+                        },
+                        onShareExtracted = { uri, mime -> shareMediaUri(uri, mime, "Share Extracted Audio") },
+                        onSentToDeck = { showAudioExtractor = false }
+                    )
+                } else if (showFullPlayer && deckState.currentItem != null) {
                     AePlayerScreen(
                         viewModel = playerViewModel,
                         isInPipMode = isInPipMode,
                         onEnterPip = { enterVideoPip() },
+                        onExtractAudio = { uri, title ->
+                            audioExtractorViewModel.loadVideo(uri, title)
+                            showAudioExtractor = true
+                        },
                         onBack = { showFullPlayer = false }
                     )
+                } else if (showDubstepGenerator) {
+                    DubstepGeneratorScreen(
+                        viewModel = dubstepGeneratorViewModel,
+                        onBack = { showDubstepGenerator = false },
+                        onSentToDeck = { showDubstepGenerator = false },
+                        onShareSavedWav = { shareGeneratedDubstepWav() }
+                    )
+                } else if (showInstruments) {
+                    InstrumentsScreen(
+                        viewModel = instrumentsViewModel,
+                        onBack = { showInstruments = false },
+                        onSentToDeck = { showInstruments = false },
+                        onShareSavedWav = { shareInstrumentWav() }
+                    )
                 } else {
+                    BackHandler(enabled = true) {
+                        val now = System.currentTimeMillis()
+                        if (now - lastBackPressedMs < 2_000L) {
+                            finish()
+                        } else {
+                            lastBackPressedMs = now
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Press back again to exit",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
                     AeHomeShell(
                         windowSizeClass = windowSizeClass,
                         viewModel = libraryViewModel,
                         djMixerViewModel = djMixerViewModel,
                         onOpenPlayer = { showFullPlayer = true },
-                        onOpenPermissionRequest = { requestNeededPermissions() }
+                        onOpenPermissionRequest = { requestNeededPermissions() },
+                        onRequestToggleMic = { enable -> handleToggleMic(enable) },
+                        onRequestStartRecording = { handleStartRecording() },
+                        onShareExportedTrack = { shareLastRecording() },
+                        onOpenGenerator = { showDubstepGenerator = true },
+                        onOpenInstruments = { showInstruments = true },
+                        onOpenExtractor = { showAudioExtractor = true }
                     )
                 }
             }
@@ -257,6 +340,59 @@ class MainActivity : ComponentActivity() {
         } else {
             libraryViewModel.refreshLibrary()
         }
+    }
+
+    private fun handleToggleMic(enable: Boolean) {
+        if (!enable) {
+            djMixerViewModel.setMicEnabled(false)
+            return
+        }
+        if (hasPermission(Manifest.permission.RECORD_AUDIO)) {
+            djMixerViewModel.setMicEnabled(true)
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun handleStartRecording() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val mgr = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+        } else {
+            if (!hasPermission(Manifest.permission.RECORD_AUDIO)) {
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            } else {
+                djMixerViewModel.startRecording(null, null)
+            }
+        }
+    }
+
+    private fun shareLastRecording() {
+        val uri = djMixerViewModel.studioState.value.lastExportUri ?: return
+        shareAudioWavUri(uri, "Export / Share Mix Track")
+    }
+
+    private fun shareGeneratedDubstepWav() {
+        val uri = dubstepGeneratorViewModel.uiState.value.lastSavedUri ?: return
+        shareAudioWavUri(uri, "Share Generated Dubstep WAV")
+    }
+
+    private fun shareInstrumentWav() {
+        val uri = instrumentsViewModel.uiState.value.lastSavedUri ?: return
+        shareAudioWavUri(uri, "Share Instrument Loop WAV")
+    }
+
+    private fun shareAudioWavUri(uri: android.net.Uri, title: String) {
+        shareMediaUri(uri, "audio/wav", title)
+    }
+
+    private fun shareMediaUri(uri: android.net.Uri, mimeType: String, title: String) {
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = mimeType
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { startActivity(Intent.createChooser(shareIntent, title)) }
     }
 
     private fun hasPermission(perm: String): Boolean =

@@ -106,7 +106,7 @@ class LibraryViewModel @Inject constructor(
 
     fun loadExternalUriIntoDeck(deckId: DeckId, uri: Uri, mimeType: String? = null) {
         val item = buildExternalMediaItem(uri, mimeType)
-        deckEngine.playSingle(item, audioOnly = item.type == AeMediaType.AUDIO, deckId = deckId)
+        deckEngine.playSingle(item, audioOnly = true, deckId = deckId)
     }
 
     fun createPlaylist(name: String) {
@@ -120,6 +120,13 @@ class LibraryViewModel @Inject constructor(
     fun deletePlaylist(id: Long) {
         viewModelScope.launch {
             playlistDao.deletePlaylist(id)
+        }
+    }
+
+    fun clearRecentHistory() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            historyDao.hideFavoritesFromRecent()
+            historyDao.clearNonFavorites()
         }
     }
 
@@ -172,6 +179,7 @@ class LibraryViewModel @Inject constructor(
 
     fun togglePlayPause() = deckEngine.togglePlayPause()
     fun skipNext() = deckEngine.skipNext()
+    fun stopPlayback() = deckEngine.stopAndClear(DeckId.DECK_1)
 
     fun setHomeBehavior(behavior: HomeBackgroundBehavior) {
         viewModelScope.launch { preferencesRepo.setHomeBehavior(behavior) }

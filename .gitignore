@@ -16,6 +16,8 @@ captures/
 release_apks/
 *.apk
 *.aab
+!releases/
+!releases/*.apk
 
 # Local config & secrets (NEVER commit)
 local.properties

@@ -45,6 +45,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BrightnessHigh
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Forward10
@@ -61,6 +62,7 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.CircularProgressIndicator
@@ -123,6 +125,7 @@ fun AePlayerScreen(
     viewModel: PlayerViewModel,
     isInPipMode: Boolean,
     onEnterPip: () -> Unit,
+    onExtractAudio: (android.net.Uri, String) -> Unit = { _, _ -> },
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -489,6 +492,15 @@ fun AePlayerScreen(
                             Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = "Picture in Picture", tint = Color.White)
                         }
                         IconButton(
+                            onClick = {
+                                viewModel.stopAndClear()
+                                onBack()
+                            },
+                            modifier = Modifier.aeTvFocusable(CircleShape)
+                        ) {
+                            Icon(Icons.Rounded.Stop, contentDescription = "Stop Playback", tint = AeColors.AccentRose)
+                        }
+                        IconButton(
                             onClick = { viewModel.toggleFavorite() },
                             modifier = Modifier.aeTvFocusable(CircleShape)
                         ) {
@@ -565,6 +577,14 @@ fun AePlayerScreen(
                                 active = false,
                                 onClick = { viewModel.setAudioOnlyMode(true) }
                             )
+                            currentItem?.let { item ->
+                                PlayerChip(
+                                    icon = Icons.Rounded.ContentCut,
+                                    label = "Extract",
+                                    active = false,
+                                    onClick = { onExtractAudio(android.net.Uri.parse(item.uriString), item.title) }
+                                )
+                            }
                             PlayerChip(
                                 icon = Icons.Rounded.Subtitles,
                                 label = "Subs/Audio",
@@ -655,12 +675,23 @@ fun AePlayerScreen(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.6.sp
                         )
-                        IconButton(onClick = { viewModel.toggleFavorite() }, modifier = Modifier.aeTvFocusable(CircleShape)) {
-                            Icon(
-                                if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = "Favorite",
-                                tint = if (isFavorite) AeColors.AccentRose else AeColors.TextPrimary
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    viewModel.stopAndClear()
+                                    onBack()
+                                },
+                                modifier = Modifier.aeTvFocusable(CircleShape)
+                            ) {
+                                Icon(Icons.Rounded.Stop, contentDescription = "Stop Playback", tint = AeColors.AccentRose)
+                            }
+                            IconButton(onClick = { viewModel.toggleFavorite() }, modifier = Modifier.aeTvFocusable(CircleShape)) {
+                                Icon(
+                                    if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    contentDescription = "Favorite",
+                                    tint = if (isFavorite) AeColors.AccentRose else AeColors.TextPrimary
+                                )
+                            }
                         }
                     }
 

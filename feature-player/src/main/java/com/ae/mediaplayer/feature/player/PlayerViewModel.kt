@@ -55,6 +55,7 @@ class PlayerViewModel @Inject constructor(
     fun togglePlayPause() = deckEngine.togglePlayPause()
     fun play() = deckEngine.play()
     fun pause() = deckEngine.pause()
+    fun stopAndClear() = deckEngine.stopAndClear(DeckId.DECK_1)
     fun seekTo(ms: Long) = deckEngine.seekTo(ms)
     fun seekBy(deltaMs: Long) = deckEngine.seekBy(deltaMs)
     fun skipNext() = deckEngine.skipNext()

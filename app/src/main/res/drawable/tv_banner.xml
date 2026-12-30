@@ -1,21 +1,64 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="320dp"
     android:height="180dp"
     android:viewportWidth="320"
     android:viewportHeight="180">
+    <!-- Midnight-indigo TV banner background -->
+    <path android:pathData="M0,0h320v180h-320z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="320"
+                android:endY="180"
+                android:startX="0"
+                android:startY="0"
+                android:type="linear">
+                <item android:color="#070E1F" android:offset="0" />
+                <item android:color="#0F1F3D" android:offset="0.55" />
+                <item android:color="#1F163D" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Glowing DJ vinyl emblem on left -->
     <path
-        android:fillColor="#0B1120"
-        android:pathData="M0,0h320v180h-320z" />
-    <path
-        android:fillColor="#16223B"
-        android:pathData="M40,90a50,50 0,1 0,100 0a50,50 0,1 0,-100 0z" />
-    <path
-        android:fillColor="#38BDF8"
-        android:pathData="M78,66L116,90L78,114Z" />
-    <path
-        android:fillColor="#818CF8"
-        android:pathData="M78,66L98,90L78,114Z" />
-    <path
-        android:fillColor="#E2E8F0"
-        android:pathData="M158,76h12v28h-12zM180,68h12v36h-12zM202,82h12v22h-12zM224,62h12v42h-12zM246,74h12v30h-12z" />
+        android:fillColor="#00000000"
+        android:pathData="M96,42 A48,48 0 1,0 96,138 A48,48 0 1,0 96,42 Z"
+        android:strokeWidth="4">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="144"
+                android:endY="138"
+                android:startX="48"
+                android:startY="42"
+                android:type="linear">
+                <item android:color="#FF38BDF8" android:offset="0" />
+                <item android:color="#FF818CF8" android:offset="0.55" />
+                <item android:color="#FFEA580C" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#CC0D182E" android:pathData="M96,50 A40,40 0 1,0 96,130 A40,40 0 1,0 96,50 Z" />
+    <path android:pathData="M84,68 L118,90 L84,112 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="118"
+                android:endY="112"
+                android:startX="84"
+                android:startY="68"
+                android:type="linear">
+                <item android:color="#FF38BDF8" android:offset="0" />
+                <item android:color="#FF6366F1" android:offset="0.58" />
+                <item android:color="#FFEA580C" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Studio equalizer bars on right -->
+    <path android:fillColor="#FF38BDF8" android:pathData="M174,78 h10 v44 h-10 z" />
+    <path android:fillColor="#FF60A5FA" android:pathData="M194,62 h10 v76 h-10 z" />
+    <path android:fillColor="#FF818CF8" android:pathData="M214,84 h10 v32 h-10 z" />
+    <path android:fillColor="#FFA78BFA" android:pathData="M234,54 h10 v92 h-10 z" />
+    <path android:fillColor="#FFFB923C" android:pathData="M254,70 h10 v60 h-10 z" />
+    <path android:fillColor="#FFEA580C" android:pathData="M274,88 h10 v24 h-10 z" />
 </vector>
